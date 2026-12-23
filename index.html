@@ -1,0 +1,141 @@
+<!doctype html>
+<html lang="ja">
+<head>
+  <meta name="robots" content="noindex, nofollow" />
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>石垣島 生き物検索図鑑</title>
+  <style>
+    body { font-family: system-ui, -apple-system, sans-serif; margin: 0; background: #f4f7f6; color: #1b262c; }
+    header { background: #0f4c5c; color: #fff; padding: 16px; position: sticky; top: 0; z-index: 10; }
+    header h1 { margin: 0 0 10px; font-size: 1.2rem; }
+    #q { width: 100%; box-sizing: border-box; padding: 10px 12px; border-radius: 8px; border: none; font-size: 1rem; }
+    .chips { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 10px; }
+    .chip { background: rgba(255,255,255,0.18); color: #fff; border: 1px solid rgba(255,255,255,0.35); border-radius: 999px; padding: 4px 10px; font-size: 0.85rem; cursor: pointer; }
+    .chip.active { background: #fff; color: #0f4c5c; font-weight: 700; }
+    main { max-width: 900px; margin: 16px auto; padding: 0 14px 40px; }
+    .grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); gap: 12px; }
+    .card { background: #fff; border-radius: 12px; padding: 14px; box-shadow: 0 2px 8px rgba(0,0,0,0.06); cursor: pointer; border: 2px solid transparent; }
+    .card:hover { border-color: #0f4c5c; }
+    .badge { display: inline-block; font-size: 0.75rem; padding: 2px 8px; border-radius: 6px; background: #e6f2f5; color: #0f4c5c; margin-right: 4px; }
+    .badge.venom { background: #fde8e8; color: #9b1c1c; font-weight: 700; }
+    dialog { border: none; border-radius: 14px; max-width: 520px; width: calc(100% - 28px); padding: 20px; box-shadow: 0 12px 32px rgba(0,0,0,0.25); }
+    dialog::backdrop { background: rgba(0,0,0,0.45); }
+    .close { float: right; border: none; background: #eee; border-radius: 8px; padding: 6px 10px; cursor: pointer; }
+  </style>
+</head>
+<body>
+  <header>
+    <h1>石垣島 生き物検索図鑑</h1>
+    <input id="q" type="search" placeholder="例：ヘビ、トカゲ、毒がある、夜、バンナ" autocomplete="off" />
+    <div class="chips" id="chips"></div>
+  </header>
+  <main>
+    <p id="count"></p>
+    <div class="grid" id="grid"></div>
+  </main>
+  <dialog id="modal">
+    <button class="close" id="closeBtn">閉じる</button>
+    <div id="detail"></div>
+  </dialog>
+  <script>
+    const CREATURES = [
+      {
+        name: "ハブ（サキシマハブ等）",
+        category: "ヘビ",
+        venom: true,
+        time: "夜",
+        area: "草むら・石垣・林縁",
+        tags: ["ヘビ", "毒がある", "危険", "夜"],
+        summary: "強い毒を持つ危険なヘビ。夜間はライトで足元を照らし、茂みや石垣に手を出さない。",
+        memo: "遭遇したら距離を取り、捕獲・接近は絶対にしない。"
+      },
+      {
+        name: "グリーンイグアナ",
+        category: "トカゲ",
+        venom: false,
+        time: "昼",
+        area: "明石・野底・米原・崎枝周辺",
+        tags: ["トカゲ", "爬虫類", "昼", "外来種", "繁殖期注意"],
+        summary: "樹上で日光浴することがある大型トカゲ。毒はないが爪・噛みつき・尾の打撃に注意。",
+        memo: "2〜6月は繁殖期。私有地・農地に入らず観察メイン。"
+      },
+      {
+        name: "ヤエヤマヒメボタル",
+        category: "昆虫",
+        venom: false,
+        time: "夜",
+        area: "バンナ公園周辺",
+        tags: ["昆虫", "夜", "3月", "光る"],
+        summary: "3月頃から見られる小型のホタル。草地や林縁で淡く光る。",
+        memo: "強い光を直接当て続けない。"
+      }
+    ];
+
+    const QUICK_TAGS = ["すべて", "ヘビ", "トカゲ", "毒がある", "夜", "昼", "昆虫"];
+    let activeTag = "すべて";
+
+    const qEl = document.getElementById("q");
+    const chipsEl = document.getElementById("chips");
+    const gridEl = document.getElementById("grid");
+    const countEl = document.getElementById("count");
+    const modal = document.getElementById("modal");
+    const detailEl = document.getElementById("detail");
+
+    QUICK_TAGS.forEach(t => {
+      const btn = document.createElement("button");
+      btn.type = "button";
+      btn.className = "chip" + (t === activeTag ? " active" : "");
+      btn.textContent = t;
+      btn.onclick = () => {
+        activeTag = t;
+        [...chipsEl.children].forEach(c => c.classList.toggle("active", c.textContent === t));
+        render();
+      };
+      chipsEl.appendChild(btn);
+    });
+
+    function render() {
+      const terms = qEl.value.trim().toLowerCase().split(/\s+/).filter(Boolean);
+      const list = CREATURES.filter(item => {
+        const hay = [item.name, item.category, item.time, item.area, item.summary, item.memo, ...item.tags, item.venom ? "毒がある 毒 危険" : "毒なし"].join(" ").toLowerCase();
+        const tagOk = activeTag === "すべて"
+          ? true
+          : activeTag === "毒がある" ? item.venom : hay.includes(activeTag.toLowerCase());
+        const queryOk = terms.every(w => hay.includes(w));
+        return tagOk && queryOk;
+      });
+      countEl.textContent = `${list.length}件ヒット`;
+      gridEl.innerHTML = "";
+      list.forEach(item => {
+        const card = document.createElement("article");
+        card.className = "card";
+        card.innerHTML = `
+          <div>
+            <span class="badge">${item.category}</span>
+            ${item.venom ? '<span class="badge venom">毒あり</span>' : '<span class="badge">毒なし</span>'}
+            <span class="badge">${item.time}</span>
+          </div>
+          <h2 style="margin:8px 0 4px;font-size:1.05rem;">${item.name}</h2>
+          <p style="margin:0;font-size:0.9rem;color:#444;">${item.area}</p>
+        `;
+        card.onclick = () => {
+          detailEl.innerHTML = `
+            <h2 style="margin-top:0;">${item.name}</h2>
+            <p><strong>分類：</strong>${item.category} ／ <strong>毒：</strong>${item.venom ? "あり（注意）" : "なし"} ／ <strong>時間帯：</strong>${item.time}</p>
+            <p><strong>エリア：</strong>${item.area}</p>
+            <p>${item.summary}</p>
+            <p><strong>メモ：</strong>${item.memo}</p>
+          `;
+          modal.showModal();
+        };
+        gridEl.appendChild(card);
+      });
+    }
+
+    qEl.addEventListener("input", render);
+    document.getElementById("closeBtn").onclick = () => modal.close();
+    render();
+  </script>
+</body>
+</html>
